@@ -44,6 +44,14 @@ const KEY = 'a'.repeat(32);
     await options.until(`document.getElementById('rules-status').textContent.includes('1 rule(s) saved')`);
     console.log('ok   custom rule saved');
 
+    // Copies started before the offscreen document exists must all succeed.
+    // Not earlier in this file: a call sent while the worker is still starting is lost.
+    assert.deepEqual(await worker.eval(`Promise.all([0, 0, 5, 10].map(async (ms) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      return copyToClipboard('x');
+    }))`), [true, true, true, true]);
+    console.log('ok   simultaneous first copies all succeed');
+
     // The toolbar click grants activeTab, exactly as for a user.
     const page = await chrome.open(origin);
     await page.send('Page.bringToFront');

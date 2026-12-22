@@ -7,6 +7,7 @@ Versions 1.5.3 and 1.5.4 were used by other Clean Copy builds and are skipped he
 ### Fixed
 
 - Right-click and the keyboard shortcut put the result on the clipboard again. The browser blocked the script that did the copying.
+- Two copies in quick succession both succeed, also right after the browser has been idle.
 - Pro licenses can be activated again. The extension now uses the license service on mahope.tools.
 - A license server outage no longer costs you Pro: it keeps working for seven days after the last successful check, and resumes by itself after a longer outage.
 - Custom rules apply to the first copy after the browser has been idle.

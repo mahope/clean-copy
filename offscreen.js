@@ -1,9 +1,5 @@
 // Must be an external file: the extension CSP blocks inline scripts.
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.type === 'ping-offscreen') {
-    sendResponse({ type: 'offscreen-ready' });
-    return;
-  }
   if (request.type === 'copy') {
     // An offscreen document never has focus, so writeText usually rejects and
     // the execCommand path does the work.

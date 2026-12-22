@@ -390,8 +390,9 @@ async function loadProState() {
   return d;
 }
 
-// Runs once per service worker start. The license is re-checked at most once a
-// day, and only when a key is stored; without a key nothing is ever sent.
+// Runs once per service worker start. The license is re-checked when
+// the last successful check is over a day old, and only when a key is stored;
+// without a key nothing is ever sent.
 async function startPro() {
   const d = await loadProState();
   if (!CleanCopyPro.needsCheck(d)) return;
@@ -452,24 +453,29 @@ async function withProRules(result) {
   return { ...result, content: applyCompiled(result.content), proApplied: true };
 }
 
+let offscreenPending = null;
+
 /**
- * Copy to clipboard via offscreen document.
- * Robust: reuses existing document, waits for it to be ready before sending.
+ * Make sure the offscreen document exists and listens. createDocument resolves
+ * after the page's scripts have run and throws if a document already exists,
+ * so simultaneous copies share one call.
  */
+function ensureOffscreen() {
+  offscreenPending ||= (async () => {
+    if (await chrome.offscreen.hasDocument?.()) return;
+    await chrome.offscreen.createDocument({
+      url: chrome.runtime.getURL('offscreen.html'),
+      reasons: ['CLIPBOARD'],
+      justification: 'Copy cleaned text to clipboard'
+    });
+  })().finally(() => { offscreenPending = null; });
+  return offscreenPending;
+}
+
+/** Copy to clipboard via offscreen document. */
 async function copyToClipboard(text) {
   try {
-    // Has contextIds check: createDocument throws if one already exists — handle that.
-    const hasOffscreen = await chrome.offscreen.hasDocument?.();
-    if (!hasOffscreen) {
-      await chrome.offscreen.createDocument({
-        url: chrome.runtime.getURL('offscreen.html'),
-        reasons: ['CLIPBOARD'],
-        justification: 'Copy cleaned text to clipboard'
-      });
-    }
-    // createDocument resolves after the page's scripts have run; the ping also
-    // covers a document another call is still loading.
-    await chrome.runtime.sendMessage({ type: 'ping-offscreen' });
+    await ensureOffscreen();
     const response = await chrome.runtime.sendMessage({ type: 'copy', text });
     if (!response || !response.success) throw new Error('Offscreen copy failed');
     return true;
