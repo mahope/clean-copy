@@ -10,7 +10,10 @@ const vm = require('vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
 
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+
 const sandbox = {
+  importScripts: (...files) => files.forEach((f) => vm.runInContext(read(f), sandbox)),
   console,
   navigator: { clipboard: { writeText: async () => {} } },
   document: {
@@ -29,11 +32,12 @@ const sandbox = {
     commands: { onCommand: { addListener: () => {} } },
     scripting: { executeScript: async () => [] },
     tabs: { query: async () => [] },
-    storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener: () => {} } },
+    storage: { local: { get: (keys, cb) => cb({}), set: (obj, cb) => cb() }, onChanged: { addListener: () => {} } },
     notifications: { create: () => {} },
     offscreen: { hasDocument: async () => true, createDocument: async () => {} },
   },
 };
+sandbox.self = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(src, sandbox);
 

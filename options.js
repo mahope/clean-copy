@@ -1,22 +1,8 @@
 /**
  * Clean Copy — Options page: license activation + Pro custom rules.
- * License is validated against the licensing API and cached in
- * chrome.storage.local. Rules apply on every copy when Pro is active.
+ * The license rules are in license.js, the requests and storage in pro_state.js.
+ * Rules apply on every copy when Pro is active.
  */
-
-const LICENSE_API = 'https://hermes-passiv.pages.dev/api/license/validate';
-const ACTIVATE_API = 'https://hermes-passiv.pages.dev/api/license/activate';
-
-function deviceId() {
-  // Non-identifying random device token, persisted locally only.
-  return new Promise((resolve) => {
-    chrome.storage.local.get(['deviceId'], (data) => {
-      if (data.deviceId) return resolve(data.deviceId);
-      const d = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
-      chrome.storage.local.set({ deviceId: d }, () => resolve(d));
-    });
-  });
-}
 
 function setStatus(el, msg, cls) {
   el.textContent = msg;
@@ -25,11 +11,13 @@ function setStatus(el, msg, cls) {
 
 /* ── License ──────────────────────────────────────────────────── */
 
-function showLicensed(expiresAt, keyStored) {
+function showLicensed(expiresAt, keyStored, cachedNote) {
   document.getElementById('lic-state').textContent = '✓ active';
   document.getElementById('lic-state').style.color = '#66bb6a';
+  document.getElementById('buy-hint').hidden = true;
   const st = document.getElementById('license-status');
-  setStatus(st, expiresAt ? 'Pro active — valid until ' + String(expiresAt).slice(0, 10) : 'Pro active.', 'ok');
+  const base = expiresAt ? 'Pro active — valid until ' + String(expiresAt).slice(0, 10) : 'Pro active.';
+  setStatus(st, cachedNote ? base + ' ' + cachedNote : base, 'ok');
   document.getElementById('license-key').value = '';
   document.getElementById('deactivate').hidden = !keyStored;
   document.getElementById('rules-list').disabled = false;
@@ -38,34 +26,21 @@ function showLicensed(expiresAt, keyStored) {
 function showUnlicensed(msg) {
   document.getElementById('lic-state').textContent = 'not active';
   document.getElementById('lic-state').style.color = '';
+  document.getElementById('buy-hint').hidden = false;
   const st = document.getElementById('license-status');
   if (msg) setStatus(st, msg, 'error');
   document.getElementById('deactivate').hidden = true;
 }
 
-async function checkSavedLicense(key) {
-  try {
-    const res = await fetch(LICENSE_API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ license_key: key, device_id: await deviceId() })
-    });
-    const j = await res.json().catch(() => ({}));
-    if (res.status === 200 && j.ok && j.valid) {
-      chrome.storage.local.set({ proLicense: key, proExpires: j.expires_at || '' });
-      showLicensed(j.expires_at, true);
-      return;
-    }
-    // Saved key no longer valid (revoked / expired / device moved).
-    chrome.storage.local.remove(['proLicense', 'proExpires']);
-    showUnlicensed(
-      j.reason === 'device_limit' ? 'Device limit reached for this license.'
-        : (j.error || 'Saved license is not valid anymore.')
-    );
-  } catch {
-    // Offline: keep the saved license usable rather than locking the user out.
-    showLicensed('', true);
+/** Show a decision from CleanCopyPro.check(). */
+function showDecision(d, keyStored) {
+  if (d.active) showLicensed(d.expiresAt, true, d.cached ? d.message : '');
+  else {
+    showUnlicensed(d.message);
+    // Paused by a long outage: the key is still here and can be removed.
+    document.getElementById('deactivate').hidden = !keyStored;
   }
+  loadRules(d.active);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -73,41 +48,40 @@ document.addEventListener('DOMContentLoaded', () => {
   const keyInput = document.getElementById('license-key');
   const licStatus = document.getElementById('license-status');
 
-  chrome.storage.local.get(['proLicense'], (data) => {
-    if (data.proLicense) checkSavedLicense(data.proLicense);
-    else showUnlicensed();
-    loadRules(data.proLicense ? true : false);
+  const storedKey = async () => (await CleanCopyPro.read(['proLicense'])).proLicense || '';
+
+  storedKey().then(async (key) => {
+    if (!key) { showUnlicensed(); loadRules(false); return; }
+    setStatus(licStatus, 'Checking license…');
+    showDecision(await CleanCopyPro.check('validate', key), !!(await storedKey()));
   });
 
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const key = keyInput.value.trim().toLowerCase();
+    const key = CleanCopyLicense.normalizeKey(keyInput.value);
     if (!key) return;
-    setStatus(licStatus, 'Checking license…');
-    try {
-      const res = await fetch(ACTIVATE_API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ license_key: key, device_id: await deviceId() })
-      });
-      const j = await res.json().catch(() => ({}));
-      if (res.status === 200 && j.ok && j.activated) {
-        chrome.storage.local.set({ proLicense: key, proExpires: j.expires_at || '' });
-        showLicensed(j.expires_at, true);
-        loadRules(true);
-      } else {
-        showUnlicensed(j.error || 'Activation failed.');
-        loadRules(false);
-      }
-    } catch {
-      setStatus(licStatus, 'Network error — check your connection.', 'error');
+    if (!CleanCopyLicense.isKeyFormat(key)) {
+      setStatus(licStatus, 'A license key is 32 characters, 0-9 and a-f. Check for typos.', 'error');
+      return;
     }
+    setStatus(licStatus, 'Checking license…');
+    const before = await storedKey();
+    const d = await CleanCopyPro.check('activate', key);
+    if (!d.active && before && before !== key) {
+      // A mistyped new key must not hide the license that is already active.
+      setStatus(licStatus, d.message, 'error');
+      return;
+    }
+    showDecision(d, !!(await storedKey()));
   });
 
-  document.getElementById('deactivate').addEventListener('click', () => {
-    // Local removal only — does not free a seat remotely.
-    chrome.storage.local.remove(['proLicense', 'proExpires']);
-    showUnlicensed('License removed from this device.');
+  document.getElementById('deactivate').addEventListener('click', async () => {
+    // The server counts a seat per device, so free the seat before forgetting the key.
+    setStatus(licStatus, 'Removing license…');
+    const freed = await CleanCopyPro.deactivate();
+    showUnlicensed();
+    if (freed) setStatus(licStatus, 'License removed here, and this seat is free for another machine.', 'ok');
+    else setStatus(licStatus, 'License removed from this device, but the license server did not confirm it, so the seat may still be counted. If another machine reports a device limit, activate here again and remove the license once more.', 'error');
     loadRules(false);
   });
 

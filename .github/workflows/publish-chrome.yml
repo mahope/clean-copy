@@ -25,7 +25,9 @@ jobs:
           node-version: 20
 
       - name: Run extension logic tests
-        run: node tools/test_clean_copy.js
+        run: |
+          node tools/test_clean_copy.js
+          node tools/test_license.js
 
       - name: Version sanity check (manifest == tag)
         run: |
@@ -38,11 +40,8 @@ jobs:
 
       - name: Build zip (manifest.json at zip root)
         run: |
-          ZIP="clean-copy-${VERSION}.zip"
-          zip -r "$ZIP" . \
-            -x '.git/*' '.github/*' 'clean-copy-repo/*' 'tools/*' \
-               '*.gif' 'README.md' '*.zip'
-          unzip -l "$ZIP"
+          tools/build_zip.sh
+          ZIP="dist/clean-copy-${VERSION}.zip"
           unzip -p "$ZIP" manifest.json | node -e "
             let s=''; process.stdin.on('data',d=>s+=d).on('end',()=>{
               const m=JSON.parse(s);
