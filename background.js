@@ -6,6 +6,8 @@
  * Pro: custom cleanup rules from chrome.storage are applied after every copy.
  */
 
+importScripts('license.js', 'pro_state.js');
+
 const CLEAN_RULES = [
   { pattern: /[\u201C\u201D]/g, replacement: '"' },
   { pattern: /[\u2018\u2019]/g, replacement: "'" },
@@ -359,7 +361,7 @@ function htmlToMarkdown(html) {
  * applied to the final output after normal cleaning. A rule that
  * fails to compile is skipped silently — copying must never break. */
 
-let proState = { active: false, compiled: [], version: 0 };
+let proState = { active: false, compiled: [] };
 
 function compileRules(rules) {
   if (!Array.isArray(rules)) return [];
@@ -381,17 +383,26 @@ function applyCompiled(text) {
   return cleanText(out);
 }
 
-chrome.storage.local.get(['proLicense', 'customRules'], (d) => {
-  proState.active = !!d.proLicense;
+async function loadProState() {
+  const d = await CleanCopyPro.read([...CleanCopyPro.KEYS, 'customRules']);
+  proState.active = CleanCopyPro.isActive(d);
   proState.compiled = proState.active ? compileRules(d.customRules) : [];
-});
+  return d;
+}
+
+// Runs once per service worker start. The license is re-checked at most once a
+// day, and only when a key is stored; without a key nothing is ever sent.
+async function startPro() {
+  const d = await loadProState();
+  if (!CleanCopyPro.needsCheck(d)) return;
+  const recheck = CleanCopyPro.check('validate', d.proLicense).then(loadProState);
+  // Within the seven-day window copying does not wait for the server.
+  if (!proState.active) await recheck;
+}
+const proReady = startPro();
+
 chrome.storage.onChanged.addListener((changes) => {
-  if (changes.customRules || changes.proLicense) {
-    chrome.storage.local.get(['proLicense', 'customRules'], (d) => {
-      proState.active = !!d.proLicense;
-      proState.compiled = proState.active ? compileRules(d.customRules) : [];
-    });
-  }
+  if (changes.customRules || changes.proLicense || changes.proCheckedAt) loadProState();
 });
 
 /** Extract selection text/html from a tab via scripting API */
@@ -434,8 +445,10 @@ async function processSelection(tabId, mode) {
 }
 
 /** Apply Pro custom rules to a finished conversion result. */
-function withProRules(result) {
-  if (!result || result.error || !proState.active || !result.content) return result;
+async function withProRules(result) {
+  if (!result || result.error || !result.content) return result;
+  await proReady;
+  if (!proState.active) return result;
   return { ...result, content: applyCompiled(result.content), proApplied: true };
 }
 
@@ -454,19 +467,9 @@ async function copyToClipboard(text) {
         justification: 'Copy cleaned text to clipboard'
       });
     }
-    // Wait until the offscreen page signals readiness (avoids lost messages).
-    await new Promise((resolve) => {
-      const timeout = setTimeout(resolve, 1500); // safety net
-      const listener = (msg) => {
-        if (msg.type === 'offscreen-ready') {
-          clearTimeout(timeout);
-          chrome.runtime.onMessage.removeListener(listener);
-          resolve();
-        }
-      };
-      chrome.runtime.onMessage.addListener(listener);
-      chrome.runtime.sendMessage({ type: 'ping-offscreen' }).catch(() => {});
-    });
+    // createDocument resolves after the page's scripts have run; the ping also
+    // covers a document another call is still loading.
+    await chrome.runtime.sendMessage({ type: 'ping-offscreen' });
     const response = await chrome.runtime.sendMessage({ type: 'copy', text });
     if (!response || !response.success) throw new Error('Offscreen copy failed');
     return true;
@@ -507,7 +510,7 @@ async function showToast(tabId, message, isError = false) {
 }
 
 async function doCopy(tabId, mode) {
-  const result = withProRules(await processSelection(tabId, mode));
+  const result = await withProRules(await processSelection(tabId, mode));
   if (result.error) {
     await showToast(tabId, result.error, true);
     return false;
@@ -551,7 +554,7 @@ chrome.commands.onCommand.addListener(async (command) => {
   }
 });
 
-// Messages from popup + options page (batch conversion)
+// Messages from the popup: one selection, one pasted text, or the Pro state.
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.type === 'process-selection') {
     chrome.tabs.query({ active: true, currentWindow: true }).then(async (tabs) => {
@@ -559,7 +562,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendResponse({ error: 'No active tab.' });
         return;
       }
-      const result = withProRules(await processSelection(tabs[0].id, request.mode || 'plain'));
+      const result = await withProRules(await processSelection(tabs[0].id, request.mode || 'plain'));
       sendResponse(result);
     });
     return true;
@@ -582,12 +585,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ error: `Could not process: ${err.message}` });
       return false;
     }
-    sendResponse(withProRules({ content }));
-    return false;
+    withProRules({ content }).then(sendResponse);
+    return true;
   }
 
   if (request.type === 'get-pro-state') {
-    sendResponse({ active: proState.active });
-    return false;
+    proReady.then(() => sendResponse({ active: proState.active }));
+    return true;
   }
 });

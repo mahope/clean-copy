@@ -68,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const open = pasteSection.hidden;
       pasteSection.hidden = !open;
       toggleBtn.setAttribute('aria-expanded', String(open));
-      toggleBtn.textContent = open ? '▸ Paste text to clean' : '▾ Paste text to clean';
+      toggleBtn.textContent = open ? '▾ Paste text to clean' : '▸ Paste text to clean';
       if (open) pasteInput.focus();
     });
 
@@ -110,7 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const active = !!(state && state.active);
     proLink.innerHTML = active
       ? '✓ Pro active <span class="pro-badge">PRO</span>'
-      : 'Pro $19/yr <span class="pro-badge">Soon</span>';
+      : 'Pro $19/yr <span class="pro-badge">PRO</span>';
   });
 
   proLink.addEventListener('click', (e) => {
