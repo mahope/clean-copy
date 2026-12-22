@@ -2,7 +2,7 @@
 
 Copy any selected text as **clean, formatted Markdown** — right from your browser's right-click menu. No more messy pastes with broken styling, inline CSS junk, or lost formatting.
 
-![Version](https://img.shields.io/badge/version-1.5.0-blue) ![Chrome](https://img.shields.io/badge/Chrome%20%7C%20Firefox-MV3-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+![Version](https://img.shields.io/badge/version-1.5.5-blue) ![Chrome](https://img.shields.io/badge/Chrome%20%7C%20Firefox-MV3-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 ## What it does
 
@@ -35,15 +35,24 @@ No build step. No dependencies. Plain JavaScript. Also available for **Firefox**
 Clean Copy does exactly one thing on the page you're looking at, when you ask it to. There is:
 
 - **No analytics, no tracking, no telemetry**
-- **No network requests** — nothing leaves your browser
+- **Nothing you copy leaves your browser**, and the free version makes no network requests at all
+- One exception for Pro: if you enter a license key, the extension sends the key, a random device ID and the product name to `https://mahope.tools/api/license/` when you activate or remove the license, when you open the settings page, and otherwise at most about once a day while you use it
 - No background content scripts running on every page (uses `activeTab` only)
 
-Permissions explained: `activeTab` + `scripting` (read selection when you click), `clipboardWrite` (copy result), `contextMenus` (the right-click item), `offscreen` + `storage` (reliable clipboard handling).
+Permissions explained: `activeTab` + `scripting` (read selection when you click), `clipboardWrite` (copy result), `contextMenus` (the right-click item), `offscreen` (reach the clipboard after a right-click), `storage` (your mode, rules and license, on this device only).
+
+Privacy policy: https://mahope.tools/privacy/
+
+## Clean Copy Pro
+
+Pro ($19/year, 5 devices) adds custom cleanup rules that run on every copy. Buy and activate it from the extension's settings page. If the license server cannot be reached, Pro keeps working for seven days after the last successful check, and resumes by itself afterwards.
 
 ## Running tests
 
 ```bash
-node tools/test_clean_copy.js
+node tools/test_clean_copy.js   # conversion
+node tools/test_license.js      # license handling, no network
+node tools/e2e_chrome.js        # real Chrome, license API mocked
 ```
 
 Tests cover text cleaning, HTML→Markdown conversion (headings, nested lists, code blocks, entities) and edge cases.
@@ -56,8 +65,11 @@ when a `vX.Y.Z` tag is pushed. The tag must equal the `version` in `manifest.jso
 
 ```bash
 # bump "version" in manifest.json, commit, then:
-git tag v1.5.3 && git push origin main v1.5.3
+git tag v1.5.5 && git push origin main v1.5.5
 ```
+
+`tools/build_zip.sh` builds the upload to `dist/`. Listing texts, privacy answers and images are in
+[`store/`](store/listing.md); `node tools/make_store_assets.js` renders the images from the real UI.
 
 **The first upload must be done manually** in the
 [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole)
@@ -85,11 +97,7 @@ MIT
 
 ## Changelog
 
-- **1.5.0** — Paste-and-clean now actually in the popup: paste dirty HTML or messy text, get clean Markdown/plain text back, copied to your clipboard. (Was documented since 1.2.0 but missing from the UI.)
-- **1.4.1** — Table column alignment preserved in Markdown output; animated demo GIF.
-- **1.3.0** — Full entity decoder (named + numeric HTML entities), table conversion hardening, shared core with Firefox/CLI/Obsidian builds. Download: [v1.3.0 release](https://github.com/mahope/clean-copy/releases/tag/v1.3.0) or the [site](https://mahope.tools/downloads).
-- **1.2.2** — Tables → Markdown tables, entity decoding for common cases.
-- **1.2.0** — Paste-and-clean popup, options page.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Author
 

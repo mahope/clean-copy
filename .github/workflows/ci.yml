@@ -14,7 +14,9 @@ jobs:
         with:
           node-version: 20
       - name: Run extension logic tests
-        run: node tools/test_clean_copy.js
+        run: |
+          node tools/test_clean_copy.js
+          node tools/test_license.js
       - name: Manifest sanity (MV3 Chrome)
         run: |
           node -e "
@@ -23,3 +25,5 @@ jobs:
             if (m.manifest_version !== 3) throw new Error('Chrome build must be MV3, got ' + m.manifest_version);
             console.log('✅ manifest ok:', m.name, m.version);
           "
+      - name: Build the store zip
+        run: tools/build_zip.sh

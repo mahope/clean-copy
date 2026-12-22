@@ -10,6 +10,7 @@ FILES=(
   offscreen.html offscreen.js
   options.html options.js
   popup.html popup.js
+  _locales/en/messages.json _locales/da/messages.json
   icons/icon16.png icons/icon48.png icons/icon128.png
 )
 
