@@ -3,6 +3,17 @@
 Everything to paste into the [developer dashboard](https://chrome.google.com/webstore/devconsole).
 The texts describe version 1.5.5.
 
+## Before you submit
+
+Do these in order. The reviewer and the first buyers follow the links in the listing.
+
+1. **Payment Link active.** Open the buy link from the extension's settings page and check that Stripe shows the checkout for Clean Copy Pro at $19/year.
+2. **https://cleancopy.tools/ reopened.** It is the homepage URL below. On 2026-12-22 it still said "Clean Copy Pro is no longer sold", which contradicts this listing. The site is in the hermes-passiv repo.
+3. **Privacy policy updated** with [`privacy-additions.html`](privacy-additions.html), see [Privacy policy URL](#privacy-policy-url).
+4. Build the zip with `tools/build_zip.sh`, then upload and submit it.
+
+When the item is live, replace the text on cleancopy.tools that says the extension is not in the Chrome Web Store.
+
 ## Store listing tab
 
 | Field | Value |

@@ -36,7 +36,7 @@ Clean Copy does exactly one thing on the page you're looking at, when you ask it
 
 - **No analytics, no tracking, no telemetry**
 - **Nothing you copy leaves your browser**, and the free version makes no network requests at all
-- One exception for Pro: if you enter a license key, the extension sends the key, a random device ID and the product name to `https://mahope.tools/api/license/` when you activate or remove the license, when you open the settings page, and otherwise at most about once a day while you use it
+- One exception for Pro: if you enter a license key, the extension sends the key, a random device ID and the product name to `https://mahope.tools/api/license/` when you activate or remove the license, when you open the settings page, and otherwise when the extension starts working and the last successful check is more than a day old
 - No background content scripts running on every page (uses `activeTab` only)
 
 Permissions explained: `activeTab` + `scripting` (read selection when you click), `clipboardWrite` (copy result), `contextMenus` (the right-click item), `offscreen` (reach the clipboard after a right-click), `storage` (your mode, rules and license, on this device only).
@@ -65,7 +65,7 @@ when a `vX.Y.Z` tag is pushed. The tag must equal the `version` in `manifest.jso
 
 ```bash
 # bump "version" in manifest.json, commit, then:
-git tag v1.5.5 && git push origin main v1.5.5
+git tag vX.Y.Z && git push origin main vX.Y.Z
 ```
 
 `tools/build_zip.sh` builds the upload to `dist/`. Listing texts, privacy answers and images are in
